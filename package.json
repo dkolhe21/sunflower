@@ -1,0 +1,18 @@
+{
+  "name": "you-are-my-sunflower",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Two 3D sunflowers made of words saying 'You are my sunflower' in 50+ languages, facing each other under a black nightscape.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --host"
+  },
+  "dependencies": {
+    "three": "^0.174.0"
+  },
+  "devDependencies": {
+    "vite": "^6.2.0"
+  }
+}

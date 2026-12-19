@@ -1,0 +1,416 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+
+import { createWordAtlas } from './wordAtlas.js';
+import { createSunflower } from './sunflowerBuilder.js';
+import { createStarfield, createFireflies } from './nightscape.js';
+import { TIERS, detectInitialTier, isPortraitViewport } from './qualityTiers.js';
+
+export function createSceneManager({ canvas, translations, onPickWord, onStats }) {
+  let tier = detectInitialTier();
+  let currentPixelRatio = Math.min(window.devicePixelRatio || 1, tier.pixelRatioCap);
+
+  const renderer = new THREE.WebGLRenderer({
+    canvas,
+    antialias: false, // Disabled since EffectComposer handles post-processing
+    powerPreference: 'high-performance',
+    alpha: false,
+  });
+  renderer.setPixelRatio(currentPixelRatio);
+  renderer.setSize(window.innerWidth, window.innerHeight, false);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x020206);
+  scene.fog = new THREE.FogExp2(0x020206, 0.014);
+
+  const portrait = isPortraitViewport();
+  const camera = new THREE.PerspectiveCamera(
+    portrait ? 58 : 48,
+    window.innerWidth / window.innerHeight,
+    0.1,
+    140
+  );
+  camera.position.set(0, portrait ? 1.5 : 1.8, portrait ? 13.4 : 11.8);
+
+  const controls = new OrbitControls(camera, canvas);
+  controls.target.set(0, 1.5, 0);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.05;
+  controls.enablePan = false;
+  controls.minDistance = 4.5;
+  controls.maxDistance = 24;
+  controls.minPolarAngle = Math.PI * 0.22;
+  controls.maxPolarAngle = Math.PI * 0.78;
+  controls.autoRotate = true;
+  controls.autoRotateSpeed = 0.35;
+  controls.update();
+
+  const uniforms = {
+    uTime: { value: 0 },
+    uSwayStrength: { value: 1.0 },
+    uFilterActive: { value: 0.0 },
+  };
+
+  const maxAniso = renderer.capabilities.getMaxAnisotropy();
+  const atlas = createWordAtlas(translations, maxAniso);
+
+  // Scene groups
+  const worldGroup = new THREE.Group();
+  scene.add(worldGroup);
+
+  let sunflowers = [];
+  let pickables = [];
+  let starfield = null;
+  let fireflies = null;
+  let composer = null;
+  let bloomPass = null;
+
+  function buildFlowersAndSky() {
+    // Dispose old objects if rebuilding on tier step-down
+    while (worldGroup.children.length > 0) {
+      const child = worldGroup.children[0];
+      worldGroup.remove(child);
+      child.traverse((obj) => {
+        if (obj.geometry) obj.geometry.dispose();
+        if (obj.material) obj.material.dispose();
+      });
+    }
+    sunflowers = [];
+    pickables = [];
+
+    const isPort = isPortraitViewport();
+    const xSpread = isPort ? 2.95 : 3.85;
+    const headY = 1.9;
+    const groundY = -3.8;
+
+    const leftHead = new THREE.Vector3(-xSpread, headY, 0.2);
+    const rightHead = new THREE.Vector3(xSpread, headY + 0.15, -0.2);
+
+    const leftFlower = createSunflower({
+      headPos: leftHead,
+      basePos: new THREE.Vector3(-xSpread - 0.55, groundY, -0.4),
+      lookTarget: rightHead,
+      scale: isPort ? 0.92 : 1.0,
+      atlas,
+      tier,
+      uniforms,
+      seedOffset: 0,
+    });
+
+    const rightFlower = createSunflower({
+      headPos: rightHead,
+      basePos: new THREE.Vector3(xSpread + 0.55, groundY, 0.4),
+      lookTarget: leftHead,
+      scale: isPort ? 0.92 : 1.0,
+      atlas,
+      tier,
+      uniforms,
+      seedOffset: 17,
+    });
+
+    sunflowers.push(leftFlower, rightFlower);
+    pickables.push(...leftFlower.pickables, ...rightFlower.pickables);
+    worldGroup.add(leftFlower.group, rightFlower.group);
+
+    starfield = createStarfield(tier.stars, uniforms.uTime);
+    fireflies = createFireflies(tier.fireflies, uniforms.uTime);
+    worldGroup.add(starfield, fireflies);
+  }
+
+  function setupComposer() {
+    if (composer) {
+      composer.dispose();
+      composer = null;
+      bloomPass = null;
+    }
+    if (tier.useFakeGlow) return;
+
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const isPhone = tier.name !== 'laptop';
+    const rt = new THREE.WebGLRenderTarget(
+      Math.max(1, Math.floor(w * currentPixelRatio)),
+      Math.max(1, Math.floor(h * currentPixelRatio)),
+      {
+        type: isPhone ? THREE.UnsignedByteType : THREE.HalfFloatType,
+        samples: 0,
+      }
+    );
+
+    composer = new EffectComposer(renderer, rt);
+    composer.addPass(new RenderPass(scene, camera));
+
+    bloomPass = new UnrealBloomPass(
+      new THREE.Vector2(
+        Math.max(1, Math.floor(w * tier.bloomScale)),
+        Math.max(1, Math.floor(h * tier.bloomScale))
+      ),
+      isPhone ? 0.55 : 0.72, // strength
+      0.55, // radius
+      0.28 // threshold
+    );
+    composer.addPass(bloomPass);
+    composer.addPass(new OutputPass());
+  }
+
+  buildFlowersAndSky();
+  setupComposer();
+
+  // Language filter
+  let activeFilter = '';
+  function setLanguageFilter(query) {
+    activeFilter = (query || '').trim().toLowerCase();
+    if (!activeFilter) {
+      uniforms.uFilterActive.value = 0.0;
+      sunflowers.forEach((f) => f.setLanguageFilter(null));
+      return;
+    }
+
+    const matching = new Set();
+    translations.forEach((t, idx) => {
+      if (
+        t.lang.toLowerCase().includes(activeFilter) ||
+        t.native.toLowerCase().includes(activeFilter) ||
+        t.romanized.toLowerCase().includes(activeFilter)
+      ) {
+        matching.add(idx);
+      }
+    });
+    uniforms.uFilterActive.value = 1.0;
+    sunflowers.forEach((f) => f.setLanguageFilter(matching));
+  }
+
+  // Tap / Click picking via screen-space projection (zero per-frame raycasting)
+  let pointerDownInfo = null;
+  const projVec = new THREE.Vector3();
+
+  canvas.addEventListener('pointerdown', (e) => {
+    pointerDownInfo = { x: e.clientX, y: e.clientY, time: performance.now() };
+  });
+
+  canvas.addEventListener('pointerup', (e) => {
+    if (!pointerDownInfo) return;
+    const dx = e.clientX - pointerDownInfo.x;
+    const dy = e.clientY - pointerDownInfo.y;
+    const dt = performance.now() - pointerDownInfo.time;
+    pointerDownInfo = null;
+
+    if (Math.hypot(dx, dy) > 8 || dt > 320) return; // Was a drag, not a tap
+
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    let bestDistSq = 38 * 38;
+    let bestEntry = null;
+
+    for (let i = 0; i < pickables.length; i++) {
+      const p = pickables[i];
+      projVec.copy(p.worldPos).project(camera);
+      if (projVec.z > 1) continue; // Behind camera
+      const sx = (projVec.x * 0.5 + 0.5) * w;
+      const sy = (-projVec.y * 0.5 + 0.5) * h;
+      const distSq = (sx - e.clientX) ** 2 + (sy - e.clientY) ** 2;
+      if (distSq < bestDistSq) {
+        bestDistSq = distSq;
+        bestEntry = translations[p.entryIndex];
+      }
+    }
+
+    if (onPickWord) {
+      onPickWord(bestEntry, e.clientX, e.clientY);
+    }
+  });
+
+  // Device-tilt parallax (optional)
+  let tiltEnabled = false;
+  let tiltX = 0;
+  let tiltY = 0;
+  function handleOrientation(e) {
+    if (!tiltEnabled) return;
+    const gamma = THREE.MathUtils.clamp((e.gamma || 0) / 35, -1, 1);
+    const beta = THREE.MathUtils.clamp(((e.beta || 45) - 45) / 35, -1, 1);
+    tiltX = gamma * 0.35;
+    tiltY = beta * 0.22;
+  }
+  window.addEventListener('deviceorientation', handleOrientation);
+
+  function setTiltEnabled(enabled) {
+    tiltEnabled = enabled;
+    if (!enabled) {
+      tiltX = 0;
+      tiltY = 0;
+    }
+  }
+
+  // Resize handling
+  function handleResize() {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const isPort = isPortraitViewport();
+    camera.fov = isPort ? 58 : 48;
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+
+    renderer.setPixelRatio(currentPixelRatio);
+    renderer.setSize(w, h, false);
+    if (composer) {
+      composer.setSize(w, h);
+      if (bloomPass) {
+        bloomPass.setSize(
+          Math.max(1, Math.floor(w * tier.bloomScale)),
+          Math.max(1, Math.floor(h * tier.bloomScale))
+        );
+      }
+    }
+  }
+  window.addEventListener('resize', handleResize);
+
+  // Adaptive performance & animation loop
+  let rafId = null;
+  let paused = false;
+  let lastTime = performance.now();
+  let startTime = lastTime;
+  let bootSampleFrames = 0;
+  let bootSampleMs = 0;
+  let bootEvaluated = false;
+
+  let fpsFrames = 0;
+  let fpsTimer = 0;
+  let currentFps = 60;
+  let phoneBatteryMode = false;
+
+  function stepDownTier() {
+    if (tier.name === 'laptop') tier = TIERS.phone;
+    else if (tier.name === 'phone') tier = TIERS.phoneLow;
+    else return;
+
+    currentPixelRatio = Math.min(currentPixelRatio, tier.pixelRatioCap);
+    renderer.setPixelRatio(currentPixelRatio);
+    buildFlowersAndSky();
+    setupComposer();
+    if (activeFilter) setLanguageFilter(activeFilter);
+  }
+
+  function animate(now) {
+    if (paused) return;
+    rafId = requestAnimationFrame(animate);
+
+    const dtMs = now - lastTime;
+    const targetFps = phoneBatteryMode ? 30 : tier.targetFps;
+    if (targetFps === 30 && dtMs < 31) return;
+
+    lastTime = now;
+    const dt = Math.min(dtMs / 1000, 0.1);
+    uniforms.uTime.value += dt;
+
+    // 2-second boot frame-time check
+    const elapsedSec = (now - startTime) / 1000;
+    if (!bootEvaluated) {
+      bootSampleFrames++;
+      bootSampleMs += dtMs;
+      if (elapsedSec >= 2.0) {
+        bootEvaluated = true;
+        const avgMs = bootSampleMs / Math.max(1, bootSampleFrames);
+        if (avgMs > 20.5) {
+          stepDownTier();
+        }
+      }
+    }
+
+    // Drop phone to 30fps after 60s to save battery & heat
+    if (tier.name !== 'laptop' && !phoneBatteryMode && elapsedSec > 60) {
+      phoneBatteryMode = true;
+    }
+
+    // Subtle parallax from device tilt
+    worldGroup.rotation.y = THREE.MathUtils.lerp(worldGroup.rotation.y, tiltX, 0.06);
+    worldGroup.rotation.x = THREE.MathUtils.lerp(worldGroup.rotation.x, tiltY, 0.06);
+
+    controls.update();
+
+    if (composer) {
+      composer.render();
+    } else {
+      renderer.render(scene, camera);
+    }
+
+    // Rolling 1-second FPS & dynamic pixel ratio adjustment
+    fpsFrames++;
+    fpsTimer += dtMs;
+    if (fpsTimer >= 1000) {
+      currentFps = Math.round((fpsFrames * 1000) / fpsTimer);
+      fpsFrames = 0;
+      fpsTimer = 0;
+
+      if (currentFps < targetFps * 0.82 && currentPixelRatio > 1.0) {
+        currentPixelRatio = Math.max(1.0, Number((currentPixelRatio - 0.15).toFixed(2)));
+        handleResize();
+      } else if (currentFps >= targetFps - 2 && currentPixelRatio < tier.pixelRatioCap) {
+        currentPixelRatio = Math.min(tier.pixelRatioCap, Number((currentPixelRatio + 0.1).toFixed(2)));
+        handleResize();
+      }
+
+      if (onStats) {
+        onStats({
+          fps: currentFps,
+          drawCalls: renderer.info.render.calls,
+          triangles: renderer.info.render.triangles,
+          instances: pickables.length,
+          tier: tier.name,
+          pixelRatio: currentPixelRatio,
+        });
+      }
+    }
+  }
+
+  // Pause on visibilitychange
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      paused = true;
+      if (rafId) cancelAnimationFrame(rafId);
+    } else {
+      paused = false;
+      lastTime = performance.now();
+      rafId = requestAnimationFrame(animate);
+    }
+  });
+
+  // WebGL context loss & restore (iOS Safari backgrounding)
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    paused = true;
+    if (rafId) cancelAnimationFrame(rafId);
+  });
+
+  canvas.addEventListener('webglcontextrestored', () => {
+    paused = false;
+    setupComposer();
+    lastTime = performance.now();
+    rafId = requestAnimationFrame(animate);
+  });
+
+  rafId = requestAnimationFrame(animate);
+
+  return {
+    setAutoRotate: (v) => {
+      controls.autoRotate = v;
+    },
+    setLanguageFilter,
+    setTiltEnabled,
+    dispose: () => {
+      paused = true;
+      if (rafId) cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', handleResize);
+      window.removeEventListener('deviceorientation', handleOrientation);
+      controls.dispose();
+      if (composer) composer.dispose();
+      atlas.texture.dispose();
+      renderer.dispose();
+    },
+  };
+}

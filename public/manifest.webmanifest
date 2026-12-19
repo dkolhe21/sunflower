@@ -1,0 +1,17 @@
+{
+  "name": "You Are My Sunflower",
+  "short_name": "Sunflower",
+  "description": "Two 3D sunflowers made of words saying 'You are my sunflower' in 54 languages under a nightscape.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#020206",
+  "theme_color": "#020206",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
