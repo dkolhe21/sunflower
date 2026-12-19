@@ -31,23 +31,23 @@ export function createSceneManager({ canvas, translations, onPickWord, onStats }
 
   const portrait = isPortraitViewport();
   const camera = new THREE.PerspectiveCamera(
-    portrait ? 58 : 46,
+    portrait ? 56 : 46,
     window.innerWidth / window.innerHeight,
-    0.1,
+    0.02, // Small near plane so close-up zoom never clips individual words
     140
   );
-  camera.position.set(0, portrait ? 1.1 : 1.0, portrait ? 10.8 : 9.0);
+  camera.position.set(0, 0.35, portrait ? 6.2 : 4.8);
 
   const controls = new OrbitControls(camera, canvas);
-  controls.target.set(0, 1.0, 0);
+  controls.target.set(0, 0.3, 0);
   controls.enableDamping = true;
   controls.dampingFactor = 0.06;
   controls.enablePan = true;
   controls.screenSpacePanning = true;
-  controls.minDistance = 0.45;
-  controls.maxDistance = 22;
-  controls.minPolarAngle = Math.PI * 0.18;
-  controls.maxPolarAngle = Math.PI * 0.82;
+  controls.minDistance = 0.08; // Zoom all the way into a single word line
+  controls.maxDistance = 16;
+  controls.minPolarAngle = Math.PI * 0.15;
+  controls.maxPolarAngle = Math.PI * 0.85;
   controls.autoRotate = false;
   controls.autoRotateSpeed = 0.28;
   controls.update();
@@ -86,42 +86,24 @@ export function createSceneManager({ canvas, translations, onPickWord, onStats }
     pickables = [];
 
     const isPort = isPortraitViewport();
-    const xSpread = isPort ? 2.15 : 2.75;
-    const headY = 1.45;
-    const groundY = -3.6;
+    const headPos = new THREE.Vector3(0, 0.45, 0);
+    const basePos = new THREE.Vector3(-0.25, -3.6, -0.35);
+    const lookTarget = new THREE.Vector3(0, 0.55, 4.0);
 
-    const leftHead = new THREE.Vector3(-xSpread, headY, 0.15);
-    const rightHead = new THREE.Vector3(xSpread, headY + 0.12, -0.15);
-
-    // 3/4 facing inward toward each other & slightly toward the viewer
-    const leftLook = new THREE.Vector3(1.2, headY + 0.05, 2.35);
-    const rightLook = new THREE.Vector3(-1.2, headY + 0.05, 2.35);
-
-    const leftFlower = createSunflower({
-      headPos: leftHead,
-      basePos: new THREE.Vector3(-xSpread - 0.55, groundY, -0.35),
-      lookTarget: leftLook,
-      scale: isPort ? 0.88 : 1.0,
+    const flower = createSunflower({
+      headPos,
+      basePos,
+      lookTarget,
+      scale: isPort ? 0.92 : 1.05,
       atlas,
       tier,
       uniforms,
       seedOffset: 0,
     });
 
-    const rightFlower = createSunflower({
-      headPos: rightHead,
-      basePos: new THREE.Vector3(xSpread + 0.55, groundY, 0.35),
-      lookTarget: rightLook,
-      scale: isPort ? 0.88 : 1.0,
-      atlas,
-      tier,
-      uniforms,
-      seedOffset: 17,
-    });
-
-    sunflowers.push(leftFlower, rightFlower);
-    pickables.push(...leftFlower.pickables, ...rightFlower.pickables);
-    worldGroup.add(leftFlower.group, rightFlower.group);
+    sunflowers.push(flower);
+    pickables.push(...flower.pickables);
+    worldGroup.add(flower.group);
 
     starfield = createStarfield(tier.stars, uniforms.uTime);
     fireflies = createFireflies(tier.fireflies, uniforms.uTime);
@@ -198,19 +180,10 @@ export function createSceneManager({ canvas, translations, onPickWord, onStats }
   let focusCamPos = null;
   const projVec = new THREE.Vector3();
 
-  function focusView(mode) {
+  function focusView() {
     const isPort = isPortraitViewport();
-    const xSpread = isPort ? 2.15 : 2.75;
-    if (mode === 'left') {
-      focusTarget = new THREE.Vector3(-xSpread, 1.45, 0.15);
-      focusCamPos = new THREE.Vector3(-xSpread + 0.9, 1.55, 4.4);
-    } else if (mode === 'right') {
-      focusTarget = new THREE.Vector3(xSpread, 1.57, -0.15);
-      focusCamPos = new THREE.Vector3(xSpread - 0.9, 1.65, 4.4);
-    } else {
-      focusTarget = new THREE.Vector3(0, 1.0, 0);
-      focusCamPos = new THREE.Vector3(0, isPort ? 1.1 : 1.0, isPort ? 10.8 : 9.0);
-    }
+    focusTarget = new THREE.Vector3(0, 0.3, 0);
+    focusCamPos = new THREE.Vector3(0, 0.35, isPort ? 6.2 : 4.8);
   }
 
   function findNearestPickable(clientX, clientY) {

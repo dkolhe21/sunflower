@@ -1,22 +1,27 @@
 /**
  * Minimal bottom-sheet UI, tap-to-pick word tooltip, and stats overlay.
  */
-export function initBottomSheet({ onAutoRotate, onLanguageFilter, onTiltToggle, onFocusView }) {
+export function initBottomSheet({ onAutoRotate, onLanguageFilter, onTiltToggle, onResetView, totalLanguages, totalScripts }) {
   const sheetToggle = document.getElementById('sheet-toggle');
   const sheet = document.getElementById('bottom-sheet');
   const searchInput = document.getElementById('lang-search');
   const clearBtn = document.getElementById('clear-filter');
+  const resetViewBtn = document.getElementById('btn-reset-view');
   const autoOrbitBtn = document.getElementById('btn-auto-orbit');
   const tiltBtn = document.getElementById('btn-tilt');
   const statsBtn = document.getElementById('btn-stats');
   const statsOverlay = document.getElementById('stats-overlay');
+  const bottomAnnotation = document.getElementById('bottom-annotation');
+
+  if (bottomAnnotation) {
+    bottomAnnotation.textContent = `${totalLanguages} languages · ${totalScripts} writing systems saying “You are my sunflower” · pinch or scroll to zoom in`;
+  }
 
   const tooltip = document.getElementById('word-tooltip');
   const tooltipNative = document.getElementById('tooltip-native');
   const tooltipLang = document.getElementById('tooltip-lang');
   const tooltipRoman = document.getElementById('tooltip-roman');
 
-  const focusBtns = document.querySelectorAll('.focus-btn');
   let sheetOpen = false;
   let autoOrbit = false;
   let tiltActive = false;
@@ -47,12 +52,8 @@ export function initBottomSheet({ onAutoRotate, onLanguageFilter, onTiltToggle, 
     searchInput.focus();
   });
 
-  focusBtns.forEach((btn) => {
-    btn.addEventListener('click', () => {
-      focusBtns.forEach((b) => b.classList.remove('active'));
-      btn.classList.add('active');
-      onFocusView?.(btn.dataset.focus);
-    });
+  resetViewBtn?.addEventListener('click', () => {
+    onResetView?.();
   });
 
   autoOrbitBtn.addEventListener('click', () => {

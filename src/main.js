@@ -22,7 +22,9 @@ async function bootstrap() {
     onAutoRotate: (enabled) => sceneMgr?.setAutoRotate(enabled),
     onLanguageFilter: (query) => sceneMgr?.setLanguageFilter(query),
     onTiltToggle: (enabled) => sceneMgr?.setTiltEnabled(enabled),
-    onFocusView: (mode) => sceneMgr?.focusView(mode),
+    onResetView: () => sceneMgr?.focusView(),
+    totalLanguages: TRANSLATIONS.length,
+    totalScripts: 15,
   });
 
   const canvas = document.getElementById('scene-canvas');
