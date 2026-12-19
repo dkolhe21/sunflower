@@ -42,8 +42,9 @@ export function createSceneManager({ canvas, translations, onPickWord, onStats }
   controls.target.set(0, 1.5, 0);
   controls.enableDamping = true;
   controls.dampingFactor = 0.05;
-  controls.enablePan = false;
-  controls.minDistance = 4.5;
+  controls.enablePan = true;
+  controls.screenSpacePanning = true;
+  controls.minDistance = 0.65;
   controls.maxDistance = 24;
   controls.minPolarAngle = Math.PI * 0.22;
   controls.maxPolarAngle = Math.PI * 0.78;
@@ -188,9 +189,33 @@ export function createSceneManager({ canvas, translations, onPickWord, onStats }
 
   // Tap / Click picking via screen-space projection (zero per-frame raycasting)
   let pointerDownInfo = null;
+  let lastTapTime = 0;
+  let focusTarget = null;
   const projVec = new THREE.Vector3();
 
+  function findNearestPickable(clientX, clientY) {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    let bestDistSq = 38 * 38;
+    let bestPick = null;
+
+    for (let i = 0; i < pickables.length; i++) {
+      const p = pickables[i];
+      projVec.copy(p.worldPos).project(camera);
+      if (projVec.z > 1) continue; // Behind camera
+      const sx = (projVec.x * 0.5 + 0.5) * w;
+      const sy = (-projVec.y * 0.5 + 0.5) * h;
+      const distSq = (sx - clientX) ** 2 + (sy - clientY) ** 2;
+      if (distSq < bestDistSq) {
+        bestDistSq = distSq;
+        bestPick = p;
+      }
+    }
+    return bestPick;
+  }
+
   canvas.addEventListener('pointerdown', (e) => {
+    focusTarget = null; // Cancel smooth focus if user grabs camera
     pointerDownInfo = { x: e.clientX, y: e.clientY, time: performance.now() };
   });
 
@@ -203,26 +228,18 @@ export function createSceneManager({ canvas, translations, onPickWord, onStats }
 
     if (Math.hypot(dx, dy) > 8 || dt > 320) return; // Was a drag, not a tap
 
-    const w = window.innerWidth;
-    const h = window.innerHeight;
-    let bestDistSq = 38 * 38;
-    let bestEntry = null;
+    const bestPick = findNearestPickable(e.clientX, e.clientY);
+    const now = performance.now();
+    const isDoubleTap = now - lastTapTime < 340;
+    lastTapTime = now;
 
-    for (let i = 0; i < pickables.length; i++) {
-      const p = pickables[i];
-      projVec.copy(p.worldPos).project(camera);
-      if (projVec.z > 1) continue; // Behind camera
-      const sx = (projVec.x * 0.5 + 0.5) * w;
-      const sy = (-projVec.y * 0.5 + 0.5) * h;
-      const distSq = (sx - e.clientX) ** 2 + (sy - e.clientY) ** 2;
-      if (distSq < bestDistSq) {
-        bestDistSq = distSq;
-        bestEntry = translations[p.entryIndex];
-      }
+    // Double-tap / double-click focuses camera target on that word so you can zoom right in
+    if (isDoubleTap && bestPick) {
+      focusTarget = bestPick.worldPos.clone();
     }
 
     if (onPickWord) {
-      onPickWord(bestEntry, e.clientX, e.clientY);
+      onPickWord(bestPick ? translations[bestPick.entryIndex] : null, e.clientX, e.clientY);
     }
   });
 
@@ -330,6 +347,18 @@ export function createSceneManager({ canvas, translations, onPickWord, onStats }
     // Subtle parallax from device tilt
     worldGroup.rotation.y = THREE.MathUtils.lerp(worldGroup.rotation.y, tiltX, 0.06);
     worldGroup.rotation.x = THREE.MathUtils.lerp(worldGroup.rotation.x, tiltY, 0.06);
+
+    // Smoothly glide orbit target to double-tapped word & keep target bounded
+    if (focusTarget) {
+      controls.target.lerp(focusTarget, 0.1);
+      if (controls.target.distanceTo(focusTarget) < 0.02) {
+        controls.target.copy(focusTarget);
+        focusTarget = null;
+      }
+    }
+    controls.target.x = THREE.MathUtils.clamp(controls.target.x, -6, 6);
+    controls.target.y = THREE.MathUtils.clamp(controls.target.y, -4, 5);
+    controls.target.z = THREE.MathUtils.clamp(controls.target.z, -5, 5);
 
     controls.update();
 

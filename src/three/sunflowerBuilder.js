@@ -66,7 +66,7 @@ export function createWordMaterial(atlasTexture, uniforms, { additiveGlow = fals
 
       void main() {
         vec4 tex = texture2D(uAtlas, vUv);
-        if (tex.a < ${additiveGlow ? '0.15' : '0.35'}) discard;
+        if (tex.a < ${additiveGlow ? '0.15' : '0.26'}) discard;
 
         // When a language filter is active, dim non-matching words and boost matching ones
         float dim = mix(1.0, mix(0.14, 1.45, vHighlight), uFilterActive);
