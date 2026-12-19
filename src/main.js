@@ -24,7 +24,7 @@ async function bootstrap() {
     onTiltToggle: (enabled) => sceneMgr?.setTiltEnabled(enabled),
     onResetView: () => sceneMgr?.focusView(),
     totalLanguages: TRANSLATIONS.length,
-    totalScripts: 15,
+    totalScripts: 21,
   });
 
   const canvas = document.getElementById('scene-canvas');

@@ -21,6 +21,20 @@
 
 @font-face {
   font-family: 'SunflowerNoto';
+  src: url('./assets/fonts/sunflower-georgian.woff') format('woff');
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'SunflowerNoto';
+  src: url('./assets/fonts/sunflower-armenian.woff') format('woff');
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'SunflowerNoto';
   src: url('./assets/fonts/sunflower-devanagari.woff') format('woff');
   font-weight: 400 700;
   font-display: swap;
@@ -43,6 +57,13 @@
 @font-face {
   font-family: 'SunflowerNoto';
   src: url('./assets/fonts/sunflower-gujarati.woff') format('woff');
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'SunflowerNoto';
+  src: url('./assets/fonts/sunflower-oriya.woff') format('woff');
   font-weight: 400 700;
   font-display: swap;
 }
@@ -85,6 +106,27 @@
 @font-face {
   font-family: 'SunflowerNoto';
   src: url('./assets/fonts/sunflower-thai.woff') format('woff');
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'SunflowerNoto';
+  src: url('./assets/fonts/sunflower-lao.woff') format('woff');
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'SunflowerNoto';
+  src: url('./assets/fonts/sunflower-khmer.woff') format('woff');
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'SunflowerNoto';
+  src: url('./assets/fonts/sunflower-myanmar.woff') format('woff');
   font-weight: 400 700;
   font-display: swap;
 }

@@ -54,7 +54,7 @@ export function createSceneManager({ canvas, translations, onPickWord, onStats }
 
   const uniforms = {
     uTime: { value: 0 },
-    uSwayStrength: { value: 1.0 },
+    uSwayStrength: { value: 0.0 }, // Completely still for crisp reading; camera only moves on drag or Auto-Orbit
     uFilterActive: { value: 0.0 },
   };
 
