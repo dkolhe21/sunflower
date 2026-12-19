@@ -1,7 +1,7 @@
 /**
  * Minimal bottom-sheet UI, tap-to-pick word tooltip, and stats overlay.
  */
-export function initBottomSheet({ onAutoRotate, onLanguageFilter, onTiltToggle }) {
+export function initBottomSheet({ onAutoRotate, onLanguageFilter, onTiltToggle, onFocusView }) {
   const sheetToggle = document.getElementById('sheet-toggle');
   const sheet = document.getElementById('bottom-sheet');
   const searchInput = document.getElementById('lang-search');
@@ -16,8 +16,9 @@ export function initBottomSheet({ onAutoRotate, onLanguageFilter, onTiltToggle }
   const tooltipLang = document.getElementById('tooltip-lang');
   const tooltipRoman = document.getElementById('tooltip-roman');
 
+  const focusBtns = document.querySelectorAll('.focus-btn');
   let sheetOpen = false;
-  let autoOrbit = true;
+  let autoOrbit = false;
   let tiltActive = false;
   let statsVisible = false;
   let tooltipTimer = null;
@@ -44,6 +45,14 @@ export function initBottomSheet({ onAutoRotate, onLanguageFilter, onTiltToggle }
     clearBtn.classList.add('hidden');
     onLanguageFilter('');
     searchInput.focus();
+  });
+
+  focusBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      focusBtns.forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      onFocusView?.(btn.dataset.focus);
+    });
   });
 
   autoOrbitBtn.addEventListener('click', () => {

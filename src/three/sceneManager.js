@@ -31,25 +31,25 @@ export function createSceneManager({ canvas, translations, onPickWord, onStats }
 
   const portrait = isPortraitViewport();
   const camera = new THREE.PerspectiveCamera(
-    portrait ? 58 : 48,
+    portrait ? 58 : 46,
     window.innerWidth / window.innerHeight,
     0.1,
     140
   );
-  camera.position.set(0, portrait ? 1.5 : 1.8, portrait ? 13.4 : 11.8);
+  camera.position.set(0, portrait ? 1.1 : 1.0, portrait ? 10.8 : 9.0);
 
   const controls = new OrbitControls(camera, canvas);
-  controls.target.set(0, 1.5, 0);
+  controls.target.set(0, 1.0, 0);
   controls.enableDamping = true;
-  controls.dampingFactor = 0.05;
+  controls.dampingFactor = 0.06;
   controls.enablePan = true;
   controls.screenSpacePanning = true;
-  controls.minDistance = 0.65;
-  controls.maxDistance = 24;
-  controls.minPolarAngle = Math.PI * 0.22;
-  controls.maxPolarAngle = Math.PI * 0.78;
-  controls.autoRotate = true;
-  controls.autoRotateSpeed = 0.35;
+  controls.minDistance = 0.45;
+  controls.maxDistance = 22;
+  controls.minPolarAngle = Math.PI * 0.18;
+  controls.maxPolarAngle = Math.PI * 0.82;
+  controls.autoRotate = false;
+  controls.autoRotateSpeed = 0.28;
   controls.update();
 
   const uniforms = {
@@ -86,18 +86,22 @@ export function createSceneManager({ canvas, translations, onPickWord, onStats }
     pickables = [];
 
     const isPort = isPortraitViewport();
-    const xSpread = isPort ? 2.95 : 3.85;
-    const headY = 1.9;
-    const groundY = -3.8;
+    const xSpread = isPort ? 2.15 : 2.75;
+    const headY = 1.45;
+    const groundY = -3.6;
 
-    const leftHead = new THREE.Vector3(-xSpread, headY, 0.2);
-    const rightHead = new THREE.Vector3(xSpread, headY + 0.15, -0.2);
+    const leftHead = new THREE.Vector3(-xSpread, headY, 0.15);
+    const rightHead = new THREE.Vector3(xSpread, headY + 0.12, -0.15);
+
+    // 3/4 facing inward toward each other & slightly toward the viewer
+    const leftLook = new THREE.Vector3(1.2, headY + 0.05, 2.35);
+    const rightLook = new THREE.Vector3(-1.2, headY + 0.05, 2.35);
 
     const leftFlower = createSunflower({
       headPos: leftHead,
-      basePos: new THREE.Vector3(-xSpread - 0.55, groundY, -0.4),
-      lookTarget: rightHead,
-      scale: isPort ? 0.92 : 1.0,
+      basePos: new THREE.Vector3(-xSpread - 0.55, groundY, -0.35),
+      lookTarget: leftLook,
+      scale: isPort ? 0.88 : 1.0,
       atlas,
       tier,
       uniforms,
@@ -106,9 +110,9 @@ export function createSceneManager({ canvas, translations, onPickWord, onStats }
 
     const rightFlower = createSunflower({
       headPos: rightHead,
-      basePos: new THREE.Vector3(xSpread + 0.55, groundY, 0.4),
-      lookTarget: leftHead,
-      scale: isPort ? 0.92 : 1.0,
+      basePos: new THREE.Vector3(xSpread + 0.55, groundY, 0.35),
+      lookTarget: rightLook,
+      scale: isPort ? 0.88 : 1.0,
       atlas,
       tier,
       uniforms,
@@ -191,7 +195,23 @@ export function createSceneManager({ canvas, translations, onPickWord, onStats }
   let pointerDownInfo = null;
   let lastTapTime = 0;
   let focusTarget = null;
+  let focusCamPos = null;
   const projVec = new THREE.Vector3();
+
+  function focusView(mode) {
+    const isPort = isPortraitViewport();
+    const xSpread = isPort ? 2.15 : 2.75;
+    if (mode === 'left') {
+      focusTarget = new THREE.Vector3(-xSpread, 1.45, 0.15);
+      focusCamPos = new THREE.Vector3(-xSpread + 0.9, 1.55, 4.4);
+    } else if (mode === 'right') {
+      focusTarget = new THREE.Vector3(xSpread, 1.57, -0.15);
+      focusCamPos = new THREE.Vector3(xSpread - 0.9, 1.65, 4.4);
+    } else {
+      focusTarget = new THREE.Vector3(0, 1.0, 0);
+      focusCamPos = new THREE.Vector3(0, isPort ? 1.1 : 1.0, isPort ? 10.8 : 9.0);
+    }
+  }
 
   function findNearestPickable(clientX, clientY) {
     const w = window.innerWidth;
@@ -216,6 +236,7 @@ export function createSceneManager({ canvas, translations, onPickWord, onStats }
 
   canvas.addEventListener('pointerdown', (e) => {
     focusTarget = null; // Cancel smooth focus if user grabs camera
+    focusCamPos = null;
     pointerDownInfo = { x: e.clientX, y: e.clientY, time: performance.now() };
   });
 
@@ -348,12 +369,19 @@ export function createSceneManager({ canvas, translations, onPickWord, onStats }
     worldGroup.rotation.y = THREE.MathUtils.lerp(worldGroup.rotation.y, tiltX, 0.06);
     worldGroup.rotation.x = THREE.MathUtils.lerp(worldGroup.rotation.x, tiltY, 0.06);
 
-    // Smoothly glide orbit target to double-tapped word & keep target bounded
+    // Smoothly glide orbit target & camera preset
     if (focusTarget) {
-      controls.target.lerp(focusTarget, 0.1);
+      controls.target.lerp(focusTarget, 0.08);
       if (controls.target.distanceTo(focusTarget) < 0.02) {
         controls.target.copy(focusTarget);
         focusTarget = null;
+      }
+    }
+    if (focusCamPos) {
+      camera.position.lerp(focusCamPos, 0.08);
+      if (camera.position.distanceTo(focusCamPos) < 0.04) {
+        camera.position.copy(focusCamPos);
+        focusCamPos = null;
       }
     }
     controls.target.x = THREE.MathUtils.clamp(controls.target.x, -6, 6);
@@ -429,6 +457,7 @@ export function createSceneManager({ canvas, translations, onPickWord, onStats }
     setAutoRotate: (v) => {
       controls.autoRotate = v;
     },
+    focusView,
     setLanguageFilter,
     setTiltEnabled,
     dispose: () => {
